@@ -1,64 +1,65 @@
 # CineSync 🍿
 
-Self-hosted watch parties for the movies on your computer. Pick a file, and a second later you have a link your friends can open in any browser: everyone watches in sync, with chat, reactions and subtitles.
+**Host a watch party for a movie on your computer.** CineSync prepares the video for browser playback, opens a shared room, and gives you a link to invite friends. Watch together with synchronized controls, chat, reactions, and optional subtitles.
 
-No uploads, no accounts, no port forwarding. CineSync streams straight from your machine through a Cloudflare tunnel.
-
-## Features
-
-- **Watch within seconds.** Choose a local `.mkv`, `.mp4` or `.avi` and the room opens about a second later. FFmpeg copies the video as-is and converts only the audio, writing short HLS chunks, so people start watching while the rest prepares in the background (typically 30–40× faster than playback). Until it's done, the seek bar shows how far you can jump.
-- **Play everywhere (GPU).** HEVC and other formats don't play in every browser. Turn on *Play everywhere* to convert the video to H.264 on your GPU (VA-API: Intel and AMD on Linux) while it streams — ~13× faster than playback on an Intel Iris Xe, so the room still opens in seconds. Falls back to the CPU without a GPU.
-- **In sync.** Play, pause and seek are shared over WebSockets. Late joiners start at the right moment, and everyone sees who did what ("Priya paused", "Sam jumped to 1:02:10").
-- **Host & guest permissions.** The computer running CineSync is the host. Choose what guests can do — play/pause, skip around, chat, reactions — when creating the room or live during the movie. Enforced by the server.
-- **Chat that stays out of the way.** A glass side panel, or in fullscreen: ambient bubbles that fade, a small floating panel, or off. Typing indicators, emoji reactions, and messages stamped with the movie time.
-- **Subtitles** from the file or an external `.srt`/`.vtt`, drawn above the controls so they're always readable.
-- **Theatre feel.** Edge-to-edge video with an ambient glow sampled from the movie, a pause screen with the title, and a clean minimal UI.
-- **Works on phones.** Touch-friendly chat, a landscape layout, keyboard-aware chat box, and fullscreen that keeps chat on iPhone.
-
-## Requirements
-
-- **Node.js 20.19+** (or 22.12+)
-- **FFmpeg** and **FFprobe** on your `PATH`
-- *Optional, for Play everywhere on the GPU:* a VA-API driver, e.g. `intel-media-driver` (Intel) or Mesa (AMD)
-
-Developed and tested on Linux. macOS and Windows should work for the core app but haven't been tested; GPU conversion is Linux-only for now.
+The movie stays on the host computer; CineSync serves prepared media through a Cloudflare Quick Tunnel. Guests join in a browser without creating an account or setting up port forwarding.
 
 ## Quick start
 
+You need **Node.js 20.19+ or 22.12+**, **FFmpeg**, and **FFprobe** available on your `PATH`. The app has been developed and tested on Linux. Core playback on macOS and Windows has not been tested; GPU conversion currently uses Linux VA-API.
+
 ```bash
-git clone https://github.com/gillarik4-commits/cinesync.git
-cd cinesync
+git clone https://github.com/gillarik4-commits/CineSync.git
+cd CineSync
 npm install
 npm start
 ```
 
-Then, on the same computer:
+On the computer running CineSync:
 
 1. Open `http://localhost:3000`.
-2. Click **Choose a movie** and pick a file (or paste its path).
-3. Choose audio, subtitles and what guests can do, then **Start watch party**.
-4. Click **Invite** to copy the share link and send it to your friends.
+2. Choose a movie using the file browser or paste its local path.
+3. Select an audio track, optional subtitles, and guest permissions. Choose **Play everywhere** if the video's codec needs H.264 conversion for your guests' browsers.
+4. Start the watch party. When the room opens, use **Invite** to copy the link for your friends.
 
-The share link comes from a free Cloudflare Quick Tunnel and appears in the terminal (`CLOUDFLARE SHARE LINK: …`) a few seconds after starting. If it never appears, install `cloudflared` yourself and restart. (Newer npm versions may block the `cloudflared` package's download step; `npm install-scripts approve cloudflared` allows it.)
+The terminal prints `CLOUDFLARE SHARE LINK: …` when the tunnel is ready. If no link appears, check that `cloudflared` installed successfully or install its executable separately and restart. Depending on your npm setup, you may need `npm install-scripts approve cloudflared` to allow the package's install script.
 
-## Security notes
+## What you can do
 
-- **Anyone with the share link can join.** Share it only with people you want in the room. A new link is created each time CineSync starts.
-- **Only the host can pick or change the movie.** Browsing files, preparing movies and resetting the room are refused for everyone coming through the tunnel.
-- **Guest permissions are enforced on the server**, not just hidden in the page.
-- CineSync serves only the prepared copy of the movie (in `media/`), never your original files or folders.
+| Feature | In the room |
+| --- | --- |
+| Start watching while media prepares | FFmpeg writes a growing HLS playlist of short fMP4 segments. CineSync opens the room after the first segments are ready and limits seeking to the prepared portion until processing finishes. |
+| Handle different video codecs | By default, the video stream is copied. **Play everywhere** converts video to H.264 using a detected VA-API encoder on Linux, or CPU encoding when one is unavailable. Browser and device support still depends on the source and playback environment. |
+| Stay in sync | Play, pause, and seek travel over WebSockets. People joining later receive the current room state. |
+| Control guest access | The host can allow or disallow guest playback controls, seeking, chat, and reactions during setup or while watching. The server checks these permissions. |
+| Talk while watching | Chat includes typing indicators and movie-time stamps. Reactions appear over the video; fullscreen offers ambient chat bubbles, a compact panel, or no chat overlay. |
+| Add subtitles | Select a supported text subtitle track from the movie or an external `.srt` or `.vtt` file. Subtitles are converted to WebVTT when needed. |
+
+The player also has an ambient glow, a pause overlay, and layouts for desktop and touch screens. Actual startup time and playback smoothness depend on the movie, hardware, and connection.
+
+## How it works
+
+1. The host picks a local file. FFprobe reads its tracks, and FFmpeg prepares a stream in the git-ignored `media/` directory. Video is copied unless H.264 conversion is selected; audio is copied when it is compatible stereo AAC, or converted otherwise.
+2. The watch page plays the HLS stream with hls.js where supported, or native HLS where available. Subtitle processing can continue after the room opens.
+3. An Express server serves the prepared media and a WebSocket server shares playback state, presence, chat, reactions, and permissions. A Cloudflare Quick Tunnel exposes the room to guests.
+
+### Sharing and access
+
+- Anyone with the tunnel link can join the room and access its prepared stream. Share the link only with people you intend to invite.
+- File browsing, movie inspection and preparation, permission changes, and resetting the party require a request from the host computer. Guest playback, chat, and reaction permissions are checked on the server.
+- CineSync serves its prepared files from `media/`, not the original movie or other folders. Prepared files occupy disk space on the host computer.
 
 ## Keyboard shortcuts
 
 | Key | Action |
 | --- | --- |
-| `Space` / `K` | Play / pause |
-| `←` `→` / `J` `L` | Back / forward 10 seconds |
+| `Space` or `K` | Play or pause |
+| `←` / `J`, `→` / `L` | Back or forward 10 seconds |
 | `M` | Mute |
-| `C` | Subtitles |
-| `F` | Fullscreen |
-| `T` | Chat (in fullscreen: chat style menu) |
-| `Enter` | Reply when chat shows as bubbles |
+| `C` | Toggle subtitles when available |
+| `F` | Toggle fullscreen |
+| `T` | Open chat, or the chat style menu in fullscreen |
+| `Enter` | Reply when ambient chat bubbles are shown |
 
 ## Development
 
@@ -66,48 +67,29 @@ The share link comes from a free Cloudflare Quick Tunnel and appears in the term
 npm run dev
 ```
 
-Runs the server on `:3000` (restarting on changes) and the Vite dev server on `http://localhost:5173` with hot reload; API, media and WebSocket requests are proxied to the server.
+This runs the Express server on port `3000` with restart on server changes and the Vite dev server at `http://localhost:5173`. Vite proxies API, media, and WebSocket requests to Express.
 
-| Command | What it does |
+| Command | Purpose |
 | --- | --- |
-| `npm start` | Build the frontend into `dist/` and start the server |
-| `npm run dev` | Server + Vite dev server with hot reload |
-| `npm run build` | Build the frontend only |
-| `npm test` | Server tests (Jest) and frontend tests (Vitest) |
-
-### How it works
-
-1. **Setup** (`/setup.html`, host only) probes the file with FFprobe, then starts FFmpeg writing an HLS playlist of fMP4 chunks into `media/stream/`. The video is copied (or converted on the GPU), the audio becomes stereo AAC, and subtitles are extracted in parallel.
-2. As soon as the first chunks exist, the room opens and everyone is sent to `/watch.html`, which plays the stream with [hls.js](https://github.com/video-dev/hls.js) (or natively on Safari).
-3. A WebSocket server keeps the room in sync: play/pause/seek, chat, typing, reactions and permissions.
+| `npm start` | Build the frontend and start the server |
+| `npm run dev` | Run the server and Vite dev server |
+| `npm run build` | Build the frontend into `dist/` |
+| `npm test` | Run Jest server tests and Vitest client tests |
 
 ### Project layout
 
-```
-server.js              Express app, page routing, Cloudflare tunnel
-server/
-  mediaManager.js      Probe, prepare (FFmpeg → HLS), serve the movie
-  syncManager.js       WebSocket room: sync, chat, presence, permissions
-  permissions.js       What guests may do
-  host.js              Who counts as the host
-  hwaccel.js           GPU (VA-API) detection
-  fileBrowser.js       Host-only folder browser
-  movieInfo.js         Movie titles from file names
-  routeGuard.js        Setup vs watch page redirects
-client/                React + Vite frontend
-  src/setup/           Host setup flow and file browser
-  src/watch/           Player, chat, presence, sync
-  src/shared/          Design system, hooks, React Bits components
-tests/                 Server tests (Jest); client tests live next to the code (Vitest)
-media/                 The prepared movie (created at runtime, git-ignored)
+```text
+server.js               Express app, page routing, tunnel startup
+server/                 Media preparation, host checks, permissions, WebSocket room
+client/src/setup/       Movie selection, track selection, room setup
+client/src/watch/       Player, chat, reactions, synchronization
+client/src/shared/      Shared UI components, hooks, utilities
+tests/                  Jest server tests; Vitest tests live beside client code
+media/                  Prepared movie files at runtime (git-ignored)
 ```
 
-## Tech stack
-
-- **Server:** Node.js, Express, `ws`, `fluent-ffmpeg`, Cloudflare Quick Tunnels
-- **Client:** React 19, Vite, hls.js, Motion, Lucide icons, [React Bits](https://reactbits.dev/) (BlurText, ShinyText, SpotlightCard), Geist font
-- **Media:** FFmpeg (HLS with fMP4 segments; VA-API H.264 encoding)
+**Stack:** Node.js, Express, `ws`, FFmpeg, Cloudflare Quick Tunnels, React 19, Vite, hls.js, and Motion.
 
 ## License
 
-[MIT](LICENSE). The React Bits components in `client/src/shared/components/reactbits/` come from [React Bits](https://reactbits.dev/) and are licensed under MIT + Commons Clause.
+CineSync is [MIT licensed](LICENSE). The React Bits components in `client/src/shared/components/reactbits/` are credited to [React Bits](https://reactbits.dev/) and carry their own MIT + Commons Clause terms.
